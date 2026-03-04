@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Ball Escape Satisfying</title>
+<style>
+body{
+    margin:0;
+    background:black;
+    overflow:hidden;
+}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+
+canvas.width=1080;
+canvas.height=1920;
+
+const centerX=canvas.width/2;
+const centerY=canvas.height/2;
+
+const ringCount=20; // PLUS D'ANNEAUX
+const spacing=35;   // COLLÉS LES UNS AUX AUTRES
+
+let rings=[];
+let particles=[];
+let trail=[];
+let speedMultiplier=1;
+
+let ball={
+    x:centerX,
+    y:centerY,
+    vx:6,
+    vy:4,
+    radius:12
+};
+
+/* ================== AUDIO ================== */
+
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+
+function playBounceSound(){
+    const osc=audioCtx.createOscillator();
+    const gain=audioCtx.createGain();
+
+    osc.type="square";
+    osc.frequency.value=220;
+
+    gain.gain.setValueAtTime(0.2,audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.1);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start();
+    osc.stop(audioCtx.currentTime+0.1);
+}
+
+function playPassSound(){
+    const osc=audioCtx.createOscillator();
+    const gain=audioCtx.createGain();
+
+    osc.type="triangle";
+    osc.frequency.setValueAtTime(600,audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1200,audioCtx.currentTime+0.15);
+
+    gain.gain.setValueAtTime(0.3,audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.15);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start();
+    osc.stop(audioCtx.currentTime+0.15);
+}
+
+/* ============================================ */
+
+function initGame(){
+    rings=[];
+    trail=[];
+    speedMultiplier=1;
+
+    for(let i=0;i<ringCount;i++){
+        rings.push({
+            radius:250+i*spacing,
+            gapStart:Math.random()*Math.PI*2,
+            gapSize:Math.PI/6,
+            rotationSpeed:(Math.random()*0.01+0.003)*(Math.random()<0.5?-1:1)
+        });
+    }
+
+    ball.x=centerX;
+    ball.y=centerY-100;
+    ball.vx=6;
+    ball.vy=4;
+}
+
+function updateBall(){
+    ball.x+=ball.vx*speedMultiplier;
+    ball.y+=ball.vy*speedMultiplier;
+
+    const dx=ball.x-centerX;
+    const dy=ball.y-centerY;
+    const dist=Math.sqrt(dx*dx+dy*dy);
+
+    for(let i=rings.length-1;i>=0;i--){
+        const ring=rings[i];
+
+        if(Math.abs(dist-ring.radius)<ball.radius){
+
+            let angle=Math.atan2(dy,dx);
+            if(angle<0) angle+=Math.PI*2;
+
+            let gapStart=ring.gapStart%(Math.PI*2);
+            if(gapStart<0) gapStart+=Math.PI*2;
+            let gapEnd=gapStart+ring.gapSize;
+
+            if(angle>gapStart && angle<gapEnd){
+
+                playPassSound();   // SON TRAVERSÉE
+                rings.splice(i,1);
+                speedMultiplier+=0.05;
+
+            }else{
+
+                const nx=dx/dist;
+                const ny=dy/dist;
+                const dot=ball.vx*nx+ball.vy*ny;
+                ball.vx-=2*dot*nx;
+                ball.vy-=2*dot*ny;
+
+                playBounceSound(); // SON REBOND
+            }
+        }
+    }
+
+    if(rings.length===0){
+        setTimeout(initGame,1000);
+    }
+}
+
+function drawRings(){
+    ctx.lineWidth=6;
+
+    rings.forEach(ring=>{
+        ring.gapStart+=ring.rotationSpeed;
+
+        let hue=ring.radius%360;
+        ctx.strokeStyle="hsl("+hue+",100%,50%)";
+
+        ctx.beginPath();
+        ctx.arc(
+            centerX,
+            centerY,
+            ring.radius,
+            ring.gapStart+ring.gapSize,
+            ring.gapStart+Math.PI*2
+        );
+        ctx.stroke();
+    });
+}
+
+function drawBall(){
+    ctx.fillStyle="white";
+    ctx.beginPath();
+    ctx.arc(ball.x,ball.y,ball.radius,0,Math.PI*2);
+    ctx.fill();
+}
+
+function drawTrail(){
+    trail.push({x:ball.x,y:ball.y});
+    if(trail.length>15) trail.shift();
+
+    for(let i=0;i<trail.length;i++){
+        ctx.beginPath();
+        ctx.arc(trail[i].x,trail[i].y,ball.radius*(i/trail.length),0,Math.PI*2);
+        ctx.fillStyle="rgba(255,255,255,"+(i/trail.length)+")";
+        ctx.fill();
+    }
+}
+
+function animate(){
+    ctx.fillStyle="rgba(0,0,0,0.25)";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    updateBall();
+    drawRings();
+    drawTrail();
+    drawBall();
+
+    requestAnimationFrame(animate);
+}
+
+canvas.addEventListener("click",()=>{
+    audioCtx.resume(); // nécessaire pour activer l’audio
+});
+
+initGame();
+animate();
+</script>
+</body>
+</html>
